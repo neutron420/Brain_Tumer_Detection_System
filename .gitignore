@@ -1,0 +1,4 @@
+1512427/
+venv/
+processed_dataset/
+baseline_brain_tumor_cnn.h5
