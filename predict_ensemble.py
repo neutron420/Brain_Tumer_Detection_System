@@ -1,8 +1,3 @@
-"""
-Use trained ensemble models for predictions
-Loads all ensemble models and combines their predictions
-"""
-
 import os
 import numpy as np
 import tensorflow as tf
