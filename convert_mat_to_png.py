@@ -21,6 +21,11 @@ label_map = {
     3: "pituitary"
 }
 
+# Create output directories
+for class_name in label_map.values():
+    class_dir = os.path.join(OUTPUT_BASE, class_name)
+    os.makedirs(class_dir, exist_ok=True)
+
 img_count = 0
 
 for folder in DATA_FOLDERS:
@@ -43,7 +48,9 @@ for folder in DATA_FOLDERS:
             file.replace(".mat", ".png")
         )
 
+        # Ensure directory exists (redundant but safe)
+        os.makedirs(os.path.dirname(save_path), exist_ok=True)
         cv2.imwrite(save_path, image)
         img_count += 1
 
-print(f"✅ Conversion completed. Total images saved: {img_count}")
+print(f"[SUCCESS] Conversion completed. Total images saved: {img_count}")

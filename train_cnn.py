@@ -65,4 +65,10 @@ history = model.fit(
 )
 
 model.save("baseline_brain_tumor_cnn.h5")
-print("✅ Baseline CNN trained and saved.")
+print("[SUCCESS] Baseline CNN trained and saved.")
+
+# Save training history for generating figures
+import pickle
+with open("training_history.pkl", "wb") as f:
+    pickle.dump(history.history, f)
+print("[SUCCESS] Training history saved to training_history.pkl")

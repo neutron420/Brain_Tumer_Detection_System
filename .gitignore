@@ -2,3 +2,4 @@
 venv/
 processed_dataset/
 baseline_brain_tumor_cnn.h5
+fnsd.pdf
