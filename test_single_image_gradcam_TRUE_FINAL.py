@@ -15,40 +15,50 @@ IMG_SIZE = 224
 CLASS_NAMES = ["glioma", "meningioma", "pituitary"]
 
 # ======================
-# LOAD SEQUENTIAL MODEL
+# LOAD MODEL AND REBUILD AS FUNCTIONAL
 # ======================
-seq_model = tf.keras.models.load_model(MODEL_PATH)
-seq_model.trainable = False
+loaded_model = tf.keras.models.load_model(MODEL_PATH)
+loaded_model.trainable = False
 
 # ======================
-# REBUILD AS FUNCTIONAL (THIS FIXES GRADIENTS)
+# BUILD FUNCTIONAL CNN (SAME AS TRAINING) - Rebuild from scratch
 # ======================
 inputs = tf.keras.Input(shape=(IMG_SIZE, IMG_SIZE, 1))
-x = inputs
-for layer in seq_model.layers:
-    x = layer(x)
 
-model = tf.keras.Model(inputs, x)
-print("✅ Functional model rebuilt from Sequential")
+x = tf.keras.layers.Conv2D(32, (3,3), activation="relu")(inputs)
+x = tf.keras.layers.MaxPooling2D(2,2)(x)
+
+x = tf.keras.layers.Conv2D(64, (3,3), activation="relu")(x)
+x = tf.keras.layers.MaxPooling2D(2,2)(x)
+
+x = tf.keras.layers.Conv2D(128, (3,3), activation="relu", name="last_conv")(x)
+x = tf.keras.layers.MaxPooling2D(2,2)(x)
+
+x = tf.keras.layers.Flatten()(x)
+x = tf.keras.layers.Dense(128, activation="relu")(x)
+x = tf.keras.layers.Dropout(0.5)(x)
+outputs = tf.keras.layers.Dense(3, activation="softmax")(x)
+
+model = tf.keras.Model(inputs, outputs)
 
 # ======================
-# FIND LAST CONV LAYER
+# COPY WEIGHTS FROM LOADED MODEL
 # ======================
-last_conv_layer = None
-for layer in model.layers[::-1]:
-    if isinstance(layer, tf.keras.layers.Conv2D):
-        last_conv_layer = layer
-        break
-
-print("✅ Last Conv Layer:", last_conv_layer.name)
+model.set_weights(loaded_model.get_weights())
+model.trainable = False
+print("[SUCCESS] Functional model built & weights loaded")
 
 # ======================
 # GRAD-CAM MODEL
 # ======================
 grad_model = tf.keras.Model(
     inputs=model.input,
-    outputs=[last_conv_layer.output, model.output]
+    outputs=[
+        model.get_layer("last_conv").output,
+        model.output
+    ]
 )
+print("[SUCCESS] Grad-CAM model created")
 
 # ======================
 # LOAD IMAGE
@@ -119,6 +129,12 @@ plt.imshow(overlay)
 plt.axis("off")
 
 plt.tight_layout()
+
+# Save figure for research paper
+FIGURES_DIR = os.path.join(BASE_DIR, "research_figures")
+os.makedirs(FIGURES_DIR, exist_ok=True)
+plt.savefig(os.path.join(FIGURES_DIR, "Figure4_GradCAM_Visualization.png"), dpi=300, bbox_inches='tight')
+print(f"\n[SUCCESS] Figure 4 saved to {FIGURES_DIR}/Figure4_GradCAM_Visualization.png")
 plt.show()
 
 # ======================
@@ -128,5 +144,5 @@ probs = tf.nn.softmax(predictions[0]).numpy()
 pred_class = CLASS_NAMES[np.argmax(probs)]
 confidence = np.max(probs) * 100
 
-print(f"\n🧠 Prediction: {pred_class}")
-print(f"📊 Confidence: {confidence:.2f}%")
+print(f"\n[INFO] Prediction: {pred_class}")
+print(f"[INFO] Confidence: {confidence:.2f}%")
