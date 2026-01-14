@@ -1,8 +1,3 @@
-"""
-Check GPU Availability and Configuration
-Run this first to verify your GPU setup
-"""
-
 import tensorflow as tf
 import sys
 
