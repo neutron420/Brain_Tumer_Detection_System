@@ -3,3 +3,8 @@ venv/
 processed_dataset/
 baseline_brain_tumor_cnn.h5
 fnsd.pdf
+
+# Large model files (exceed GitHub's 100MB limit)
+*.h5
+*.pkl
+
