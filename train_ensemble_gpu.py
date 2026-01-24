@@ -33,6 +33,11 @@ else:
     except:
         pass
     
+    # Use smaller batch size for GPUs with limited memory (like RTX 3050 Laptop with ~2GB)
+    # Batch size 64 was causing OOM, so reducing to 16
+    BATCH_SIZE = 16
+    print(f"Using batch size {BATCH_SIZE} to fit GPU memory constraints")
+    
     USE_MIXED_PRECISION = True
     if USE_MIXED_PRECISION:
         try:
@@ -42,8 +47,6 @@ else:
         except:
             print("Mixed precision not available, using regular precision")
             USE_MIXED_PRECISION = False
-    
-    BATCH_SIZE = 64
 
 print()
 
@@ -108,9 +111,7 @@ def get_data_generators(augmentation_level="medium"):
         batch_size=BATCH_SIZE,
         class_mode="categorical",
         subset="training",
-        shuffle=True,
-        workers=4,
-        use_multiprocessing=True
+        shuffle=True
     )
     
     val_data = val_datagen.flow_from_directory(
@@ -120,9 +121,7 @@ def get_data_generators(augmentation_level="medium"):
         batch_size=BATCH_SIZE,
         class_mode="categorical",
         subset="validation",
-        shuffle=False,
-        workers=4,
-        use_multiprocessing=True
+        shuffle=False
     )
     
     return train_data, val_data
@@ -210,31 +209,30 @@ def build_model_2():
 
 def build_model_3():
     model = Sequential([
-        SeparableConv2D(32, (3,3), activation="relu", input_shape=(IMG_SIZE, IMG_SIZE, 1),
-                        kernel_regularizer=l2(0.0001)),
+        SeparableConv2D(32, (3,3), activation="relu", input_shape=(IMG_SIZE, IMG_SIZE, 1)),
         BatchNormalization(),
-        SeparableConv2D(32, (3,3), activation="relu", kernel_regularizer=l2(0.0001)),
+        SeparableConv2D(32, (3,3), activation="relu"),
         BatchNormalization(),
         MaxPooling2D(2,2),
         Dropout(0.2),
         
-        SeparableConv2D(64, (3,3), activation="relu", kernel_regularizer=l2(0.0001)),
+        SeparableConv2D(64, (3,3), activation="relu"),
         BatchNormalization(),
-        SeparableConv2D(64, (3,3), activation="relu", kernel_regularizer=l2(0.0001)),
-        BatchNormalization(),
-        MaxPooling2D(2,2),
-        Dropout(0.3),
-        
-        SeparableConv2D(128, (3,3), activation="relu", kernel_regularizer=l2(0.0001)),
-        BatchNormalization(),
-        SeparableConv2D(128, (3,3), activation="relu", kernel_regularizer=l2(0.0001)),
+        SeparableConv2D(64, (3,3), activation="relu"),
         BatchNormalization(),
         MaxPooling2D(2,2),
         Dropout(0.3),
         
-        SeparableConv2D(256, (3,3), activation="relu", kernel_regularizer=l2(0.0001)),
+        SeparableConv2D(128, (3,3), activation="relu"),
         BatchNormalization(),
-        SeparableConv2D(256, (3,3), activation="relu", kernel_regularizer=l2(0.0001)),
+        SeparableConv2D(128, (3,3), activation="relu"),
+        BatchNormalization(),
+        MaxPooling2D(2,2),
+        Dropout(0.3),
+        
+        SeparableConv2D(256, (3,3), activation="relu"),
+        BatchNormalization(),
+        SeparableConv2D(256, (3,3), activation="relu"),
         BatchNormalization(),
         MaxPooling2D(2,2),
         Dropout(0.4),
@@ -454,9 +452,38 @@ if __name__ == "__main__":
     individual_accuracies = []
     
     for i, (model_builder, aug_level) in enumerate(model_configs, 1):
-        model, best_acc = train_model(i, model_builder, aug_level)
-        trained_models.append(model)
-        individual_accuracies.append(best_acc)
+        model_file = f'ensemble_model_{i}.h5'
+        history_file = f'ensemble_history_{i}.pkl'
+        
+        # Skip models 1 and 2 if they already exist
+        if i <= 2 and os.path.exists(model_file):
+            print(f"\nSkipping model {i} - already trained")
+            print(f"Loading model from {model_file}")
+            print("-" * 70)
+            
+            # Load the saved model
+            model = tf.keras.models.load_model(model_file)
+            trained_models.append(model)
+            
+            # Try to load accuracy from history file
+            if os.path.exists(history_file):
+                with open(history_file, 'rb') as f:
+                    history = pickle.load(f)
+                best_acc = max(history['val_accuracy'])
+                print(f"Model {i} loaded! Best accuracy: {best_acc*100:.2f}%")
+            else:
+                # Evaluate to get current accuracy
+                _, val_data = get_data_generators(aug_level)
+                val_loss, val_acc = model.evaluate(val_data, verbose=0)
+                best_acc = val_acc
+                print(f"Model {i} loaded! Current accuracy: {best_acc*100:.2f}%")
+            
+            individual_accuracies.append(best_acc)
+        else:
+            # Train the model normally
+            model, best_acc = train_model(i, model_builder, aug_level)
+            trained_models.append(model)
+            individual_accuracies.append(best_acc)
     
     print("\n" + "="*70)
     print("Individual model results:")
